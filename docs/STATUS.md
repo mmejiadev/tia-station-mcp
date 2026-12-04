@@ -1,9 +1,36 @@
 ﻿# Project status
 
 > Living document. Update it at the end of every working session.
-> Last updated: **2026-11-25**
+> Last updated: **2026-12-04**
 
 ## ▶ RESUME HERE
+
+### GSD/GSDML on V21, first look, offline - 2026-12-04 (roadmap 2.12)
+
+Read from `PublicAPI\V21
+et48` and the disk; TIA Portal was not started or attached. The API has `GsdDevice` and
+`GsdDeviceItem` (identity, `IsProfinet`/`IsProfibus`, `GetPrmData`/`SetPrmData`), `Device.IsGsd` and `GsdExportProvider`.
+A search of the API documentation for type and method names found **no way to install a GSD file**. GSDML files are
+installed on this PC under `C:\ProgramData\Siemens\Automation\Portal V21\dataÝ\gsd` (among them Universal Robots,
+ABB Robotics and PNET) and under `Program Files\...\Portal V21\Data\XDD\GSD`. **To measure, on a TIA Portal the tests
+start:** whether `FindCatalogEntries` returns the installed UR device, whether `AddDevice` accepts its type identifier,
+and then plugging modules, the IO system, the device name, the parameters and the compile.
+
+**Measured the same day on V21** (`Test85GsdDevices`, 3/3, on a retrieved copy of the fixture): an installed GSDML is in
+the catalogue as `GSD:GSDML-V2.31-UR-UR-20160505.XML/DAP/DAP 1` (head module) and `.../M/ID_Mod_11` to `ID_Mod_20`
+(modules), under `Other field devices\PROFINET IO`. **The existing tools build it with no change:** `AddDevice` adds it,
+`GetPlugLocations` shows the DAP in slot 0 and slots 1-10 free, `PlugModule` plugs a module, `CreateIoSystem`,
+`ConnectDeviceToSubnet` and `AssignDeviceToIoSystem` put it in the PLC's IO system (address 192.168.0.3, PROFINET name
+`robot_ur` given by TIA Portal), and the PLC's hardware compiles with the same 0 errors as before (one warning more).
+Still open: installing a GSD file, reading and setting its parameters (`GetPrmData`/`SetPrmData`), a PROFIBUS GSD.
+
+### Roadmap updated with GSDML, communications and field findings - 2026-12-04, docs only, not committed
+
+`docs/ROADMAP.md` gained a weighted progress table (**about 51 % of the whole goal** after GSD, below, a judgement, not a measurement) and
+sections **2.12** (GSD/GSDML), **2.13** (industrial communications) and **2.14** (frictions found using the server from
+2026-11-10 to 2026-12-03, to reproduce on 0.0.21), plus electrical schematics in 2.7. Nothing was built or run. Found while
+checking: release 0.0.21 is three commits ahead of `main` on `work/release-0.0.21`, with no pull request and no tag, and
+Claude Code still registers 0.0.20-v21.
 
 ### Release 0.0.21, and versions tagged from now on - 2026-11-25, branch `work/release-0.0.21`
 
