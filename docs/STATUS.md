@@ -5,13 +5,55 @@
 
 ## ▶ RESUME HERE
 
+### GSD/GSDML offline: read, search, check before installing - 2026-12-04 (roadmap 2.12), branch `work/gsd-devices`, not committed
+
+Everything here works **without TIA Portal**: it reads files only, and was run against this PC's real files through the
+built server over stdio (TIA Portal was open with a class project and was not touched).
+
+- **`TiaMcpServer.Portable/Gsd/`** reads GSDML (safe XML: no DTD, no resolver, 32 MB cap, declared encoding honoured) and
+  PROFIBUS GSD (comments, `\` continuation, `PrmText`, `ExtUserPrmData`, modules, config identifier bytes in general and
+  special format). It gives vendor, device, head modules and modules with the catalogue type identifier, input and output
+  bytes, and each parameter's byte and bit position, type, default, allowed values and named values. `GsdParameterCodec`
+  decodes and encodes parameter bytes (big-endian, refuses unknown names, values not allowed, values too wide and fixed
+  parameters, keeps untouched bytes) for the later `GetPrmData`/`SetPrmData` tools.
+- **Four MCP tools, read-only, no Openness gate:** `FindGsdFiles` (search shipped, installed and a folder of one's own by
+  vendor, product, family or order number; 155 files on this PC, 0 unreadable; a PROFIBUS file in several languages is
+  listed once), `GetGsdFile` (one file; with `itemId`, every parameter), `GetProjectGsdFiles` (the files a project
+  carries in `AdditionalFiles\GSD` and whether this machine has them), `CheckGsdInstall` (pictures next to the file,
+  other versions of the same device, and the steps for TIA Portal's dialog).
+- **Measured on this PC:** installing a GSDML through the dialog copies it in lower case to
+  `ProgramData\Siemens\Automation\Portal V21\data\xdd\gsd\<name>\` with its `GraphicFile` picture as `.bmp`, and
+  **compiles** it to `data\xddint\GSD_<name>.manifest` and `.mdd.bin.pkg` plus `data\hwcn` catalogue entries. A copy
+  alone is reported as `CopiedNotCompiled`, never as installed. TIA Portal V21 has **no `TIA_Opns` registry key**; the
+  installation folder is read from `_InstalledSW\TIAP21\Global\Path`. A project keeps its GSD files flat in
+  `AdditionalFiles\GSD`.
+- **No install tool, on purpose.** Openness has no install member; `SupportPackageInstaller.exe` takes `.isp` support
+  packages only (V21 help, "Installing support packages automatically"); a copy is not compiled. `CheckGsdInstall`
+  leaves the file checked and says which folder to pick in Options > Manage general station description files.
+- **Reviewed the same day** (`/code-review high`, run by a background agent) and fixed: modules built from shared
+  submodules (`SubmoduleItemRef`, 124 modules in 8 shipped SINAMICS files) read as 0 bytes, now their fixed submodules'
+  size and parameters, or no size (`null`) when a subslot takes one of several telegrams; a folder that may not be opened
+  (junctions in Documents) failed the whole search, now folders are walked one at a time, links skipped, unopenable ones
+  reported, at most 5000 folders; file system errors reached the client as a bare "An error occurred", now
+  `InvalidParams`/`ExportFailed` with the reason; `Changeable="0"` was read as changeable; a copied PROFIBUS GSD is
+  `Unverified` rather than a guessed state; a bit area crossing its byte is refused; "UR" no longer matches "SECURITY"; the
+  catalogue is read once per call, not once per result. Each fix has a test in `GsdReviewFixesTests`, and each test was
+  checked to fail with its fix undone.
+- **Tests:** 96 GSD tests in `TiaMcpServer.Governance.Test` (`Gsd*Tests`, `Profibus*Tests`); the whole suite 1560/1560,
+  Spec 133/133, OpcUa 33/33; the server builds with 0 warnings.
+
+**Still open, needs TIA Portal closed for the tests:** whether TIA Portal compiles a copied file at its next start; the
+PROFIBUS catalogue type identifier and user-install folder; `GetPrmData`/`SetPrmData` on a real device (tools
+`GetGsdParameters`/`SetGsdParameters`, guarded, with a backup of the bytes); `GsdExportProvider` for an I-Device and its
+transfer areas. PLCSIM Advanced does not simulate PROFINET IO, PROFIBUS DP or I-Device traffic (its manual, section
+3.7.1): only the PLC side of a GSD device can be tested there.
+
 ### GSD/GSDML on V21, first look, offline - 2026-12-04 (roadmap 2.12)
 
-Read from `PublicAPI\V21
-et48` and the disk; TIA Portal was not started or attached. The API has `GsdDevice` and
+Read from `PublicAPI\V21\net48` and the disk; TIA Portal was not started or attached. The API has `GsdDevice` and
 `GsdDeviceItem` (identity, `IsProfinet`/`IsProfibus`, `GetPrmData`/`SetPrmData`), `Device.IsGsd` and `GsdExportProvider`.
 A search of the API documentation for type and method names found **no way to install a GSD file**. GSDML files are
-installed on this PC under `C:\ProgramData\Siemens\Automation\Portal V21\dataÝ\gsd` (among them Universal Robots,
+installed on this PC under `C:\ProgramData\Siemens\Automation\Portal V21\data\xdd\gsd` (among them Universal Robots,
 ABB Robotics and PNET) and under `Program Files\...\Portal V21\Data\XDD\GSD`. **To measure, on a TIA Portal the tests
 start:** whether `FindCatalogEntries` returns the installed UR device, whether `AddDevice` accepts its type identifier,
 and then plugging modules, the IO system, the device name, the parameters and the compile.
