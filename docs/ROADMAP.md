@@ -9,7 +9,7 @@ those three pull against each other, safety wins without discussion.
 
 ## How to read this document
 
-It has four parts, in this order:
+A progress table comes first (added 2026-12-04), then four parts, in this order:
 
 1. **What is built** — everything that exists and was run, by area, each with what it is and what it settled.
 2. **What is missing** — everything that has been asked for or planned and does not exist yet, by area, each with its
@@ -26,7 +26,7 @@ studies. This file says what exists and what does not, and `STATUS.md` says how 
 The phase numbers (0 to 11) and the waves (A to L) that `STATUS.md` and the code comments cite are those of the previous
 version of this file, in git history before 2026-11-22; they are not renumbered here.
 
-**State on 2026-11-22:** 179 MCP tools; three assemblies (`TiaMcpServer.Portable`, `TiaMcpServer.OpcUa`, `TiaMcpServer`);
+**State on 2026-11-22** (the newer figures are in the table below): 179 MCP tools; three assemblies (`TiaMcpServer.Portable`, `TiaMcpServer.OpcUa`, `TiaMcpServer`);
 1,387 governance tests, 133 specification tests and 33 OPC UA tests that run on any machine, and an Openness suite of
 several hundred tests that needs TIA Portal. The development PC is on **TIA Portal V21** and PLCSIM Advanced V8; V20 is
 uninstalled and still builds with `-p:TiaVersion=20`.
@@ -40,6 +40,34 @@ uninstalled and still builds with `-p:TiaVersion=20`.
   round when it touches governance or security), `STATUS.md` updated, and a commit the user makes herself.
 - **Workshop Mode comes last**, under supervision, whatever else is added: new code that commands machinery must not be
   the newest code in the repository. The knowledge layer's stages each start on the user's explicit word.
+
+---
+
+## State and progress on 2026-12-04
+
+188 MCP tools in release 0.0.21 (`CHANGELOG.md`); the release is on `work/release-0.0.21`, not merged, not tagged, and the
+server registered in Claude Code is still 0.0.20-v21. The percentages are a judgement against everything in this file, not a
+measurement; the weight is the share of the work each area is thought to be.
+
+| Area (part 2 section) | Weight | Done |
+|---|---|---|
+| Core: governance, architecture, PLCSIM loop, cell patterns, harness, dashboard (part 1) | 20 | 97 % |
+| HMI, classic and Unified (2.1) | 15 | 55 % |
+| Libraries and master copies (2.2) | 6 | 90 % |
+| Programs, blocks, languages, instructions (2.3) | 12 | 40 % |
+| Hardware, CPU, networks, PLCSIM (2.4) | 8 | 55 % |
+| GSD/GSDML and third-party devices (2.12) | 3 | 60 % |
+| Industrial communications (2.13) | 8 | 20 % |
+| Drives and motion (2.4, studied only) | 5 | 8 % |
+| Diagnostics, protection, alarms, tests, safety (2.5) | 6 | 10 % |
+| Project, history, orchestration (2.6) | 4 | 40 % |
+| Knowledge layer, technologies, GEMMA, schematics (2.7) | 8 | 15 % |
+| Quality, security, enterprise (2.8) | 2 | 30 % |
+| Other machines and web platform (2.9) | 2 | 45 % |
+| Workshop Mode (2.11, last on purpose) | 1 | 5 % |
+| **Whole project, weighted** | **100** | **about 51 %** |
+
+It is lower than the 60 % STATUS gave before 2026-11-20 because the final goal grew, not because anything was lost.
 
 ---
 
@@ -266,7 +294,7 @@ that used to swallow their failures; the methods over 30 lines measured (91 on 2
 # Part 2 — What is missing
 
 Everything asked for, planned or found open, by area. Each item says when it is done. **The order the user fixed:** HMI and
-libraries first; then the knowledge layer; among the other branches of TIA Portal, communication between controllers and the
+libraries first; then the knowledge layer; (sections 2.12 to 2.14, added 2026-12-04, have no position in it yet); among the other branches of TIA Portal, communication between controllers and the
 CPU's OPC UA server first, **multiuser and safety last**; Workshop Mode after everything.
 
 ## 2.1 HMI, the full list ("everything everything")
@@ -404,6 +432,9 @@ the milestones of the old plan:
 Each stage starts on her explicit word.
 
 - **Stages 0, 2, 2b, 4 and 5** of `KNOWLEDGE-LAYER.md`, each meeting its "done when" there.
+- **Electrical schematics, asked for 2026-12-02:** read and understand how a wiring diagram is drawn (IEC 60617 symbols,
+  designations, cross-references, terminal strips, PLC I/O sheets, 2-wire 4-20 mA and 0-10 V inputs), from cited sources and
+  checked against one of her own drawings.
 - **Technologies to learn and add as layers, apuntadas 2026-11-20 and 2026-11-22:** OPC UA, S7 communication, MQTT, **Node-RED**
   and **UaExpert**, each with its sources cited; and, added 2026-11-24, **drives and servomotors** (SINAMICS, telegrams,
   technology objects and the PLCopen motion instructions; the building side is in 2.4); and, added 2026-11-25, **TIA Portal's instructions as they are really programmed**, starting with `NORM_X` and
@@ -460,6 +491,51 @@ a library type version from a block).
 
 The five measured conditions, an in-person design review (`workshop-review.md`), and a teacher or workshop supervisor present
 with the emergency stop in reach. It comes after everything above. **No software enforces the supervisor and none can.**
+
+## 2.12 GSD/GSDML and third-party devices
+
+The one item of phase 7, and the way most non-Siemens devices (and PROFIBUS slaves) arrive. **Measured 2026-12-04
+(`Test85GsdDevices`):** an installed GSDML device is found, added, given a module, put in the PLC's IO system and compiles
+with 0 errors, through the existing tools. Openness V21 shows no way to install a GSD file. Left: installing (or detecting),
+parameters through `GetPrmData`/`SetPrmData`, a PROFIBUS GSD.
+
+- Install a GSD/GSDML file (or report that Openness cannot, and detect that it is installed), find its entries in the
+  catalogue, add the device, plug its modules, assign it to an IO system or DP master, set its name, address and parameters.
+- A GSDML file is third-party content: data, never instructions, and never committed unless its licence allows it.
+- **Done when** a third-party device from a real GSDML is added, wired, parameterised and compiled with 0 errors through the
+  MCP alone.
+
+## 2.13 Industrial communications, in depth
+
+Gathers the communication items of 2.4 and what the exercises since 2026-11-25 showed. Each protocol is done when two real
+ends (PLCSIM Advanced instances, or a PLC and a program on the PC or a broker) were seen exchanging a value, not when the
+program compiles.
+
+- **PROFINET:** IO systems, I-Device configured through the MCP, device names, topology, IO-Link masters and ports.
+- **PROFIBUS and AS-i:** networks, masters and slaves.
+- **S7:** PUT/GET exists (configured, exchange to be shown); S7 connections.
+- **Open user communication:** TSEND_C/TRCV_C, TCP, ISO-on-TCP, UDP.
+- **Modbus TCP,** client and server.
+- **MQTT:** a generated client on LMQTT as a pattern with its test. A first program compiled on 2026-12-02 and never ran;
+  the router address, NAT for the PLCSIM adapter, the download and a message seen on a broker are pending.
+- **OPC UA:** the CPU's server configured through the MCP (server interface, users, certificates); reading exists; writes and
+  subscriptions are a separate decision under governance.
+- **Web server and Node-RED/UaExpert** as the other end of these tests.
+
+## 2.14 Found while using the server, 2026-11-10 to 2026-12-03
+
+Frictions measured on real projects with the installed 0.0.20. Each is to be reproduced on 0.0.21 before it is fixed, since
+some may already be gone.
+
+- `GetLibraryTypes` on Siemens' LCom `.al21` library, attached to an open TIA Portal, left no TIA Portal running; cause
+  unknown. Reproduce on a copy only. Library paths are limited to 143 characters.
+- `EnableSimulationSupport` fails with no message on a newly created project.
+- `GetDeviceParameters` on an S7-1200 high-speed counter gives only name and comment, so it cannot be configured.
+- Device items whose name holds `/` (`AI 5/AQ 2_1`) cannot be addressed; analog channels are therefore set by hand.
+- A network title with `: ` in a `.s7res` fails as "corrupted data" without naming it.
+- A new CPU on V21 should be left compilable by default in class use (see 2.4).
+- Building without the PLCSIM Advanced API is meant to work: verify it.
+- A write policy edited for every new project is friction; find a comfortable flow without weakening deny-by-default.
 
 ---
 
