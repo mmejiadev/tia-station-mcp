@@ -1,7 +1,4 @@
-﻿using System.Globalization;
-using System.Linq;
-
-namespace TiaMcpServer.Siemens
+﻿namespace TiaMcpServer.Siemens
 {
     /// <summary>Checks a subnet mask and a router address before they reach a node.</summary>
     /// <remarks>
@@ -13,12 +10,6 @@ namespace TiaMcpServer.Siemens
     /// </remarks>
     public static class IpSettingsRule
     {
-        private const int OctetCount = 4;
-        private const int MaximumOctet = 255;
-        private const int MaximumOctetDigits = 3;
-        private const int BitsPerOctet = 8;
-        private const uint OctetMask = 0xFF;
-
         /// <summary>The fewest host addresses a node's subnet needs: the node and one partner, besides network and broadcast.</summary>
         private const uint SmallestUsableHostPart = 3;
 
@@ -35,14 +26,14 @@ namespace TiaMcpServer.Siemens
             {
                 throw new PortalException(
                     PortalErrorCode.InvalidParams,
-                    $"'{subnetMask}' is not a subnet mask: it must be ones followed by zeros, e.g. 255.255.255.0 or 255.255.0.0");
+                    $"'{Format(mask)}' is not a subnet mask: it must be ones followed by zeros, e.g. 255.255.255.0 or 255.255.0.0");
             }
 
             if (inverted < SmallestUsableHostPart)
             {
                 throw new PortalException(
                     PortalErrorCode.InvalidParams,
-                    $"'{subnetMask}' leaves no room on the subnet for the node and a partner: use 255.255.255.252 or wider");
+                    $"'{Format(mask)}' leaves no room on the subnet for the node and a partner: use 255.255.255.252 or wider");
             }
 
             return mask;
@@ -60,14 +51,14 @@ namespace TiaMcpServer.Siemens
 
             if (router == node)
             {
-                throw new PortalException(PortalErrorCode.InvalidParams, $"The router cannot be the node's own address, {nodeAddress}");
+                throw new PortalException(PortalErrorCode.InvalidParams, $"The router cannot be the node's own address, {Format(node)}");
             }
 
             if ((router & subnetMask) != (node & subnetMask))
             {
                 throw new PortalException(
                     PortalErrorCode.InvalidParams,
-                    $"The router {routerAddress} is outside the node's subnet ({nodeAddress} with mask {Format(subnetMask)}): a PLC only reaches a router on its own subnet");
+                    $"The router {Format(router)} is outside the node's subnet ({Format(node)} with mask {Format(subnetMask)}): a PLC only reaches a router on its own subnet");
             }
 
             var hostPart = router & ~subnetMask;
@@ -76,7 +67,7 @@ namespace TiaMcpServer.Siemens
             {
                 throw new PortalException(
                     PortalErrorCode.InvalidParams,
-                    $"The router {routerAddress} is the subnet's {(hostPart == 0 ? "network" : "broadcast")} address, which no device can hold");
+                    $"The router {Format(router)} is the subnet's {(hostPart == 0 ? "network" : "broadcast")} address, which no device can hold");
             }
         }
 
@@ -85,27 +76,12 @@ namespace TiaMcpServer.Siemens
         /// <returns>E.g. <c>255.255.255.0</c>.</returns>
         public static string Format(uint address)
         {
-            return string.Join(".", Enumerable.Range(0, OctetCount).Select(index => (address >> (BitsPerOctet * (OctetCount - 1 - index))) & OctetMask));
+            return Ipv4Address.Format(address);
         }
 
         private static uint RequireIpv4(string? text, string what)
         {
-            var parts = (text ?? string.Empty).Trim().Split('.');
-
-            if (parts.Length != OctetCount || parts.Any(part => !IsOctet(part)))
-            {
-                throw new PortalException(PortalErrorCode.InvalidParams, $"{what} must be an IPv4 address written as four numbers, e.g. 192.168.0.1; got '{text}'");
-            }
-
-            return parts.Aggregate(0u, (sum, part) => (sum << BitsPerOctet) | uint.Parse(part, CultureInfo.InvariantCulture));
-        }
-
-        private static bool IsOctet(string part)
-        {
-            return part.Length > 0
-                && part.Length <= MaximumOctetDigits
-                && part.All(character => character >= '0' && character <= '9')
-                && int.Parse(part, CultureInfo.InvariantCulture) <= MaximumOctet;
+            return Ipv4Address.Parse(text, what).Value;
         }
     }
 }
