@@ -14,7 +14,7 @@ namespace TiaMcpServer.Siemens
     ///
     /// Measured 2026-11-15 on TIA Portal V21, a CPU 1511-1 PN V4.0 and a CPU 1215C V4.7 on one subnet:
     /// <c>CommunicationManagement.Connections.Create&lt;S7Connection&gt;(localNode, partnerCpu, partnerNode)</c> made
-    /// <c>S7_Connection_1</c>, ID 100 at both ends, TSAP <c>SIMATIC-ACC10001</c>, the 1511 establishing it; TCP and
+    /// <c>S7_Connection_1</c>, ID 100 at both ends (Openness's text, hexadecimal: 16#0100, see PlcConnectionId), TSAP <c>SIMATIC-ACC10001</c>, the 1511 establishing it; TCP and
     /// ISO-on-TCP came out as IDs 101 and 102, ports 2000 and TSAP <c>TCP-1</c>. Each was valid, the partner listed it
     /// too, and with the PLCs' passwords dealt with (SetPlcFullAccess) both stations compiled with no error. V20's
     /// Openness has none of this.

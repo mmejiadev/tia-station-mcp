@@ -60,8 +60,8 @@ namespace TiaMcpServer.Test
 
             Assert.AreEqual("S7Connection", connection.Kind);
             StringAssert.StartsWith(connection.Name, "S7_Connection_");
-            Assert.AreEqual("100", connection.Ends.Local.ConnectionId);
-            Assert.AreEqual("100", connection.Ends.Partner.ConnectionId);
+            Assert.AreEqual(0x0100, connection.Ends.Local.ConnectionId?.Value);
+            Assert.AreEqual(0x0100, connection.Ends.Partner.ConnectionId?.Value);
             Assert.IsTrue(connection.IsValid);
         }
 
@@ -108,7 +108,10 @@ namespace TiaMcpServer.Test
             var first = AssemblyHooks.SharedPortal.CreatePlcConnection(Plc1500, Plc1200, PlcConnectionKind.S7, Backup());
             var second = AssemblyHooks.SharedPortal.CreatePlcConnection(Plc1500, Plc1200, PlcConnectionKind.S7, Backup());
 
-            Assert.AreNotEqual(first.Ends.Local.ConnectionId, second.Ends.Local.ConnectionId);
+            // Both read first: an ID that failed to parse is null, and null differs from any ID, which would pass unseen.
+            Assert.IsNotNull(first.Ends.Local.ConnectionId, "the first connection's ID was not read");
+            Assert.IsNotNull(second.Ends.Local.ConnectionId, "the second connection's ID was not read");
+            Assert.AreNotEqual(first.Ends.Local.ConnectionId!.Value, second.Ends.Local.ConnectionId!.Value);
         }
 
         [TestMethod]

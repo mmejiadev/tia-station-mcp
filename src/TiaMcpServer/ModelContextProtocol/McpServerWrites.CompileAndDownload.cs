@@ -2,7 +2,6 @@
 using ModelContextProtocol.Server;
 using System;
 using System.ComponentModel;
-using System.Linq;
 using System.Text.Json.Nodes;
 using TiaMcpServer.Siemens;
 
@@ -39,9 +38,9 @@ namespace TiaMcpServer.ModelContextProtocol
                         return Describe(
                             report,
                             $"Hardware for '{deviceItemPath}' compiled: {report.WarningCount} warning(s)",
-                            $"Hardware for '{deviceItemPath}' has {report.ErrorCount} error(s) and {report.WarningCount} warning(s); see Messages");
+                            $"Hardware for '{deviceItemPath}' has {report.ErrorCount} error(s) and {report.WarningCount} warning(s); the errors are in Messages");
                     },
-                    () => new ResponseCompileSoftware(0, 0, Array.Empty<string>()));
+                    () => new ResponseCompileSoftware(0, 0, Array.Empty<string>(), Array.Empty<string>()));
             }
             catch (TiaMcpServer.Siemens.PortalException pex)
             {
@@ -62,7 +61,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         "DownloadToSimulation",
                         softwarePath,
                         () => DownloadToSimulation(softwarePath),
-                        () => new ResponseCompileSoftware(0, 0, Array.Empty<string>()));
+                        () => new ResponseCompileSoftware(0, 0, Array.Empty<string>(), Array.Empty<string>()));
                 }
 
                 // The gate goes after the hand-off, not before it: a job is meant to be started
@@ -83,7 +82,7 @@ namespace TiaMcpServer.ModelContextProtocol
                             $"'{softwarePath}' downloaded to simulation",
                             $"Download of '{softwarePath}' reported {report.ErrorCount} error(s); see Messages");
                     },
-                    () => new ResponseCompileSoftware(0, 0, Array.Empty<string>()));
+                    () => new ResponseCompileSoftware(0, 0, Array.Empty<string>(), Array.Empty<string>()));
             }
             catch (TiaMcpServer.Siemens.PortalException pex)
             {
@@ -151,7 +150,7 @@ namespace TiaMcpServer.ModelContextProtocol
         /// <typeparam name="TResponse">The tool's response type.</typeparam>
         /// <param name="tool">The tool that was run.</param>
         /// <param name="response">What it returned.</param>
-        /// <returns>The response's message, when the change actually ran.</returns>
+        /// <returns>The response as a job keeps it (ResponseMessage.DescribeAsJobResult), when the change actually ran.</returns>
         /// <remarks>
         /// The guard writes <see cref="GuardedTool.OutcomeKey"/> only when the change did **not**
         /// run, so its presence is the signal. Throwing is right here and would be wrong one layer
@@ -171,7 +170,8 @@ namespace TiaMcpServer.ModelContextProtocol
                     $"'{tool}' did not run ({outcome}): {response?.Message}");
             }
 
-            return response?.Message ?? string.Empty;
+            // The whole answer, not only its message: a compile run as a job kept "5 warning(s)" and lost the lines.
+            return response?.DescribeAsJobResult() ?? string.Empty;
         }
 
         /// <summary>
@@ -199,9 +199,10 @@ namespace TiaMcpServer.ModelContextProtocol
             return new ResponseCompileSoftware(
                 report.ErrorCount,
                 report.WarningCount,
-                report.Errors.Select(error => error.ToString()).ToList())
+                CompilationLines.QuoteErrors(report),
+                CompilationLines.QuoteWarnings(report))
             {
-                Message = report.IsSuccessful ? succeeded : failed,
+                Message = (report.IsSuccessful ? succeeded : failed) + CompilationLines.PointToWarnings(report),
                 Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -221,7 +222,7 @@ namespace TiaMcpServer.ModelContextProtocol
                 : $"Station '{target}' (compiled whole, hardware included, for WinCC Unified HMI '{softwarePath}')";
         }
 
-        [McpServerTool(Name = "CompileSoftware"), Description("Compile the plc software, or a classic WinCC HMI target (the only way to check imported or generated screens and HMI tags), or a WinCC Unified HMI such as PC-System_1/HMI_RT_1. A Unified HMI compiles with the whole station around it, hardware included, and every message comes back with its text, including the ones TIA Portal's Info tab leaves blank; a station that also holds a PLC program is refused. Pass runAsJob true to get a job id back immediately instead of waiting, then poll GetJobStatus.")]
+        [McpServerTool(Name = "CompileSoftware"), Description("Compile the plc software, or a classic WinCC HMI target (the only way to check imported or generated screens and HMI tags), or a WinCC Unified HMI such as PC-System_1/HMI_RT_1. A Unified HMI compiles with the whole station around it, hardware included, and every message comes back with its text, including the ones TIA Portal's Info tab leaves blank; a station that also holds a PLC program is refused. Errors come in messages; warnings come apart in warnings, at most 50 quoted, because some say the program will not do what it seems to. Pass runAsJob true to get a job id back immediately instead of waiting, then poll GetJobStatus.")]
         public static ResponseCompileSoftware CompileSoftware(
             [Description("softwarePath: full path in the project structure to the plc software or HMI, for example PLC_1 or PC-System_1/HMI_RT_1")] string softwarePath,
             [Description("password: the password to access adminsitration, default: no password")] string password = "",
@@ -235,7 +236,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         "CompileSoftware",
                         softwarePath,
                         () => CompileSoftware(softwarePath, password),
-                        () => new ResponseCompileSoftware(0, 0, Array.Empty<string>()));
+                        () => new ResponseCompileSoftware(0, 0, Array.Empty<string>(), Array.Empty<string>()));
                 }
 
                 // The gate goes after the hand-off, not before it: a job is meant to be started
@@ -261,7 +262,7 @@ namespace TiaMcpServer.ModelContextProtocol
                         var response = Describe(
                             report,
                             $"{subject} compiled: {report.WarningCount} warning(s)",
-                            $"{subject} has {report.ErrorCount} error(s) and {report.WarningCount} warning(s); see Messages");
+                            $"{subject} has {report.ErrorCount} error(s) and {report.WarningCount} warning(s); the errors are in Messages");
 
                         // The compilation history is the PLC program's; an HMI compile is reported, not recorded.
                         if (!Portal.IsHmi(softwarePath))
@@ -271,7 +272,7 @@ namespace TiaMcpServer.ModelContextProtocol
 
                         return response;
                     },
-                    () => new ResponseCompileSoftware(0, 0, Array.Empty<string>()));
+                    () => new ResponseCompileSoftware(0, 0, Array.Empty<string>(), Array.Empty<string>()));
             }
             catch (TiaMcpServer.Siemens.PortalException pex)
             {

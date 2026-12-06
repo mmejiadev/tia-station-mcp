@@ -5,6 +5,137 @@
 
 ## ▶ RESUME HERE
 
+### Communications measured end to end, and three MCP faults they showed - 2026-12-04 (roadmap 2.13), branch `work/communications`, not committed
+
+**All three protocols move data between two PLCSIM Advanced controllers** (V21, PLCSIM Advanced V8, `TCPIPSingleAdapter`,
+two CPU 1512C-1 PN V2.9 at 192.168.0.11 and .12, a lab project outside the repository). Each was counted at both ends:
+
+| Protocol | What was sent | Result |
+|---|---|---|
+| TSEND_C / TRCV_C, TCON_IP_v4 in the program | a counter and a fixed 12345, ID 1, ports 2001/2000 | more than 5700 messages received, 0 errors once running |
+| MB_CLIENT / MB_SERVER | four holding registers, 16#ABCD among them, port 502 | about 4900 writes, 0 errors |
+| PUT / GET over a configured S7 connection | 4242 written, 777 read back | about 3800 of each, 0 errors |
+
+Facts kept for the generators that come next: with DATA in an optimized block `LEN := 0`; TSEND_C gave 100 errors 16#80C5
+at start-up (the passive end not yet listening) and none after; MB_CLIENT's REQ is level-triggered and MB_SERVER's
+registers live in a global DB; **PUT and GET have no BUSY output**, so the rising edge comes from a "pending" flag cleared
+on DONE/NDR or ERROR; the remote DB of PUT/GET must have standard access. Downloading again needs the full cycle - delete
+the instances, close and reopen the project, create them again - as "One download per session" below records.
+
+**Fault 1, the important one: connection IDs were printed without their base.** Openness gives `LocalConnectionId` as
+text, **hexadecimal with no prefix**: `100` is 16#0100. PUT and GET with `ID := 100` (16#64) fail with STATUS 1 on every
+call and say nothing more; with `ID := W#16#0100` they work. Ten connections made in a row read 100 to 109 and then
+**`10A`**, TCP as S7: one numbering, hexadecimal. `CreatePlcConnection` and `GetPlcConnections` passed `100` on unchanged.
+Now `PlcConnectionId` (Portable) reads it once and strictly - one to four hexadecimal digits, nothing else, in the range
+the V21 help gives for every instruction's ID, W#16#0001 to W#16#0FFF - and it is only ever shown with its base:
+`ID 16#0100 (W#16#0100 in SCL)`; meta carries `localId` `16#0100` and `localIdScl` `W#16#0100`. Text that is not an ID is
+reported as unreadable and **not echoed**. `PlcConnectionEnd`, `PlcConnectionEnds` and `PlcConnectionSummary` moved to
+Portable (they hold no Openness type) so the line is tested without TIA Portal, in `PlcConnectionDescriptions`, which also
+writes any control character in a name as a space: a project cannot forge a line of the list.
+
+**Fault 2: compiles gave a warning count and no warning text.** `CompilationReport.Warnings` filters like `Errors`; the
+answer of CompileSoftware, CompileHardware and DownloadToSimulation carries them in `warnings`, apart from the errors a
+fix loop reads, at most 50 (`CompilationLines.MaximumWarningsQuoted`) and a line counting the rest.
+
+**Fault 3: `OpenProject` said only "Failed to open project"** when the cause was that no TIA Portal was connected (here, a
+freshly built server waiting in TIA Portal's Openness prompt). `ProjectOpenFailures` now asks whether a TIA Portal is
+connected: if not, the answer names `Connect` and the prompt; if one is, it says TIA Portal did not hand the project back
+(a holder under a path that does not compare equal, or one that closed it after the scan) and stays an operation failure.
+
+**Review** (`/code-review high`, seven findings, all fixed): the first version of fault 3 assumed "not connected" was the
+only road to `false`, and would have sent a connected caller to `Connect`; a compile run as a job (`runAsJob`) kept only the
+message and lost errors and warnings, now kept by `ResponseMessage.DescribeAsJobResult`, which `ResponseCompileSoftware`
+overrides with `CompilationLines.FormatJobResult`; a `|` in a name could shift the columns of a connection line (now written
+`/`); compiler lines quote block names and comments, so they go through the same one-line rule, `ProjectText.MakeOneLine`; the
+meta of `CreatePlcConnection` says `localIdUnreadable`/`partnerIdUnreadable` instead of a bare null; `Test70` checks both
+IDs were read before comparing them.
+
+**Tests:** Governance **1613/1613** (`PlcConnectionIdTests`, `PlcConnectionDescriptionsTests`, `CompilationLinesTests`,
+`ProjectTextTests`, `ProjectOpenFailuresTests`, `ResponseMessageTests`). Each fix was taken out again to see a test fail:
+the ID read as decimal (11 fail), `|` kept, the connection not asked, compiler lines unsanitised, the job without warnings. `Test70PlcConnections` asserts the value
+16#0100 now; not run, it needs TIA Portal closed. Server and test projects build with 0 warnings. The new server was not run
+against TIA Portal: its first connection waits for the Openness prompt, which nobody answered.
+
+**Openness suites run 2026-12-06 against TIA Portal V21:** `Test70PlcConnections` 12/12 (the ID now asserted as 16#0100);
+`Test5McpServer`, `Test16GuardedWrites`, `Test17WritesApplied`, `Test38History` 155/155.
+
+**`GenerateTcpLink`, the first generator - 2026-12-06.** One description of both ends (name, active end, passive end,
+values) gives the SCL of each: TSEND_C with TCON_IP_v4 on the PLC that connects and sends, TRCV_C on the one that listens.
+Each end names the other's real address and port because both come from the same description; set by hand, that mirror is
+where a link breaks. Read-only: it returns source for WriteScl and touches neither TIA Portal nor a project.
+
+- **Checked before a line is written** (`TiaMcpServer.Portable/Communications/`): the name is ASCII letters, digits and
+  underscores, a letter first, at most 40 (narrower than TIA Portal on purpose: no quote, comment or line break can reach
+  the source, and no look-alike letter can make two names that read the same); addresses are four decimal octets
+  (`Ipv4Address`, now shared with `IpSettingsRule`) and must be one PLC's - not 0.x.x.x, loopback, multicast or
+  broadcast - and different at the two ends; ports follow the V21 help, "Assignment of port numbers": 1 to 49151, the
+  range every S7-1200 and S7-1500 takes, and 0 only as the local port of the active end - minus the ports the CPU keeps
+  for itself, measured below; connection IDs 1 to 4095 (`PlcConnectionId.Create`); 1 to 2048 DInt per message, TSEND_C's 8192 bytes on an S7-1200. A refused name is not
+  echoed back.
+- **The SCL carries what the measurement taught:** LEN 0 for optimized data, REQ raised again only when TSEND_C has
+  finished, the send buffer refreshed only while no job runs (TSEND_C reads DATA until the job ends, so a message never
+  mixes two cycles), CONT following `enable` so switching a block off closes its connection, the ID written `W#16#0005`.
+- **Measured in PLCSIM Advanced**, the generated source written unchanged into the lab project (link `Lab`, 192.168.0.11
+  port chosen by the CPU, ID 5, to 192.168.0.12 port 2100, ID 6, 4 DInt): both compiled with 0 errors and ran with 0 errors.
+  A check written into the receiving PLC's Main, run in the cycle each message arrived, counted **1781 messages, 0 wrong,
+  0 out of order**; after the review's buffer fix, measured again with the new source: **1729, 0 wrong, 0 out of order**.
+- **A trap found on the way: `ReadSimulationTags` is not a snapshot.** Reading `values[0]` and `values[3]` in one call gave
+  a pair the sender never sent (40170 is not 8701 + 31415): the tags are read one after another and messages arrive
+  between them. Consistency is checked inside the PLC, in one cycle, never across a multi-tag read.
+- **Tool parameters as objects:** `active` and `passive` are JSON objects (`address`, `port`, `connectionId`), bound by
+  `TcpLinkEndArgument`'s constructor; measured over stdio with the built server. A quoted name with `END_FUNCTION_BLOCK`
+  and a loopback partner were refused there too.
+- **Also seen:** the PLCSIM Advanced runtime came back in Softbus mode after a restart; switching it to TCP/IP with a project
+  open left the next download unable to connect until the project was closed and reopened.
+
+**Review (`/code-review high`), 2026-12-06 - eight findings, all fixed:**
+
+- *Important:* the sender copied `values` into the buffer every cycle, also while TSEND_C was still sending it; PLCSIM
+  did not show it, a real CPU can send a message half from one cycle and half from the next. Now guarded by `NOT BUSY`.
+- *Important:* `ProjectText.MakeOneLine` let U+2028/U+2029 through (line breaks to JSON and JavaScript readers) and
+  invisible format characters (right-to-left override, zero-width). All now become spaces.
+- A device name holding `ID 16#0001` could put a false ID ahead of the real one in `GetPlcConnections`: each end now
+  starts with its ID, before any text from the project.
+- `Ipv4Address` refuses leading zeros (`010` is 8 to many tools; it was read as 10) and no longer echoes a refused
+  address with its line breaks. **This also tightens `SetIpSettings`**, which shares the parser. `GenerateTcpLink` also
+  refuses all of 0.x.x.x (through `IsUnicastHost`, which `SetIpSettings` does not use).
+- The OpenProject failure named `GetProjects`, a tool that does not exist; it now names `Connect` with `projectPath`.
+- A compile whose warnings partly came without text now says how many TIA Portal counted and how many had text.
+- Methods renamed to start with a verb, as the naming rule asks (`MakeOneLine`, `DescribeLine`, `QuoteWarnings`,
+  `FormatJobResult`, `ProjectOpenFailures.Explain`, `PlcConnectionId.Create`, `GetOctet`, ...).
+
+**Second review round, 2026-12-06 - seven findings, all fixed:**
+
+- *Important:* ports the CPU keeps for itself were accepted. The reviewer said the V21 help lists them; it does not -
+  "Assignment of port numbers" gives only ranges, and messages 314:13/314:25 only say a port "is reserved and therefore
+  cannot be used". So they were measured: in PLCSIM Advanced V8 (CPU 1512C) a passive TRCV_C on **80, 102, 161, 443,
+  34962 and 34964** fails every call with **16#80A2, "Local port is being used by the system"**, after compiling and
+  downloading cleanly; 20, 21, 25, 53, 123, 502 and 4840 listened (16#7002). Those six and 34963, between the two
+  PROFINET ports, are refused (`CommunicationPorts`). A real CPU, or one with more services on, may keep more.
+- `SetIpSettings` quoted the caller's untrimmed mask or router in later refusals (pre-existing): now the value read.
+- `GetPlcConnections`: an end with an empty field left a double space; empty fields are left out.
+- A compile's message sent the reader to Messages, which no longer holds the warnings: it now says where they are.
+- OpenProject's operation failure repeated the path the caller's own text already names.
+- `McpServerProject.cs` was 306 lines (pre-existing): OpenProject and RetrieveProject moved to
+  `McpServerProjectOpening.cs`.
+- STATUS named methods from before the rename.
+
+Seen on the way: a global DB cannot hold an array of FB instances ("An ARRAY of multi-instances is not permitted here");
+one instance DB per call compiles.
+
+**Openness suites after both rounds, 2026-12-06, TIA Portal V21:** `Test70PlcConnections`, `Test5McpServer`,
+`Test16GuardedWrites`, `Test17WritesApplied`, `Test38History`, `Test21Project` - **172/172**.
+
+**Tests:** Governance **1717/1717** (`Ipv4AddressTests`, `CommunicationNameTests`, `TcpLinkSpecificationTests`,
+`TcpLinkGeneratorTests`, and new cases in the reviews' classes). Taken out again to see a test fail, each one caught: the
+mirror crossed, loopback let through, a quote allowed in a name, one address at both ends, the buffer unguarded, U+2028 or
+format characters let through, leading zeros, 0.x.x.x, the unsanitized echo, the ID behind the device name, the missing
+count line, the nonexistent tool; and in the second round the system ports let through, a measured-free port refused,
+the double spaces, the missing pointer to Warnings, the mask and router echoes, the repeated path.
+
+**Next:** Modbus TCP (MB_CLIENT/MB_SERVER) and PUT/GET generators on the same base, each measured in PLCSIM before it is
+called done; reloading in PLCSIM still costs about ten calls.
+
 ### GSD/GSDML offline: read, search, check before installing - 2026-12-04 (roadmap 2.12), branch `work/gsd-devices`, not committed
 
 Everything here works **without TIA Portal**: it reads files only, and was run against this PC's real files through the
