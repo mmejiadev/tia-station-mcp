@@ -12,7 +12,7 @@ namespace TiaMcpServer.ModelContextProtocol
     /// </remarks>
     public static partial class McpServer
     {
-        [McpServerTool(Name = "CreatePlcConnection"), Description("Make a configured connection from one PLC to another, the kind the Connections table of Devices & networks holds: S7 (for PUT, GET, BSEND and BRCV), TCP or ISO-on-TCP (for TSEND and TRCV). plcPath establishes it. Both PLCs must already be on one Ethernet subnet: CreateSubnet, ConnectDeviceToSubnet and SetDeviceAddress first, GetNetworkTopology to check. TIA Portal names it and gives it its ID (S7_Connection_1, ID 100 at both ends for the first S7 one); the answer gives both, and GetPlcConnections lists them later. A second connection between the same PLCs is allowed, as a program may use several. On an S7-1500, PUT and GET from a remote partner also need ProtectionEnablePutGetCommunication set to true on the partner CPU (SetDeviceParameter; the parameter appears once SetPlcFullAccess has run). An S7-1200 V4.7 does not offer that setting to Openness: it is ticked by hand in the CPU's properties, Protection & Security > Connection mechanisms. Needs TIA Portal V21. The network is recorded to the backup registry first.")]
+        [McpServerTool(Name = "CreatePlcConnection"), Description("Make a configured connection from one PLC to another, the kind the Connections table of Devices & networks holds: S7 (for PUT, GET, BSEND and BRCV), TCP or ISO-on-TCP (for TSEND and TRCV). plcPath establishes it. Both PLCs must already be on one Ethernet subnet: CreateSubnet, ConnectDeviceToSubnet and SetDeviceAddress first, GetNetworkTopology to check. TIA Portal names it and gives it its ID (S7_Connection_1, ID 16#0100 at both ends for the first S7 one; TIA Portal shows it as 100, in hexadecimal); the answer gives both, with the literal the program writes (W#16#0100), and GetPlcConnections lists them later. A second connection between the same PLCs is allowed, as a program may use several. On an S7-1500, PUT and GET from a remote partner also need ProtectionEnablePutGetCommunication set to true on the partner CPU (SetDeviceParameter; the parameter appears once SetPlcFullAccess has run). An S7-1200 V4.7 does not offer that setting to Openness: it is ticked by hand in the CPU's properties, Protection & Security > Connection mechanisms. Needs TIA Portal V21. The network is recorded to the backup registry first.")]
         public static ResponseMessage CreatePlcConnection(
             [Description("plcPath: the PLC's software that establishes the connection, e.g. 'PLC_1'")] string plcPath,
             [Description("partnerPlcPath: the PLC's software at the other end, e.g. 'PLC_2'")] string partnerPlcPath,
@@ -60,8 +60,10 @@ namespace TiaMcpServer.ModelContextProtocol
 
             return new ResponseMessage
             {
-                Message = $"'{plcPath}' ({local.Address}) is connected to '{partnerPlcPath}' ({partner.Address}) by '{connection.Name}', "
-                    + $"ID {local.ConnectionId} on '{plcPath}' and {partner.ConnectionId} on '{partnerPlcPath}'.{validity} Save the project to keep it.",
+                // Name and addresses come from the project: written on one line, like every list that quotes them.
+                Message = $"'{plcPath}' ({ProjectText.MakeOneLine(local.Address)}) is connected to '{partnerPlcPath}' "
+                    + $"({ProjectText.MakeOneLine(partner.Address)}) by '{ProjectText.MakeOneLine(connection.Name)}', "
+                    + $"ID {PlcConnectionDescriptions.DescribeId(local)} on '{plcPath}' and {PlcConnectionDescriptions.DescribeId(partner)} on '{partnerPlcPath}'.{validity} Save the project to keep it.",
                 Meta = new JsonObject
                 {
                     ["timestamp"] = DateTime.Now,
@@ -69,8 +71,12 @@ namespace TiaMcpServer.ModelContextProtocol
                     ["connection"] = connection.Name,
                     ["kind"] = connection.Kind,
                     ["valid"] = connection.IsValid,
-                    ["localId"] = local.ConnectionId,
-                    ["partnerId"] = partner.ConnectionId,
+                    ["localId"] = local.ConnectionId?.Hexadecimal,
+                    ["localIdScl"] = local.ConnectionId?.SclLiteral,
+                    ["localIdUnreadable"] = local.IsConnectionIdUnreadable,
+                    ["partnerId"] = partner.ConnectionId?.Hexadecimal,
+                    ["partnerIdScl"] = partner.ConnectionId?.SclLiteral,
+                    ["partnerIdUnreadable"] = partner.IsConnectionIdUnreadable,
                     ["localAddress"] = local.Address,
                     ["partnerAddress"] = partner.Address
                 }
