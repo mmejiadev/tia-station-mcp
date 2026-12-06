@@ -39,5 +39,15 @@ namespace TiaMcpServer.ModelContextProtocol
             "CA2227:Collection properties should be read only",
             Justification = "Assigned in object initializers by every response type; see the remarks.")]
         public JsonObject? Meta { get; set; }
+
+        /// <summary>The text a background job keeps of this answer once the tool has run.</summary>
+        /// <returns>The message; a response whose lists matter overrides this to keep them.</returns>
+        /// <remarks>
+        /// A method, not a property, so it is not serialised into every answer beside <see cref="Message"/>.
+        /// </remarks>
+        public virtual string DescribeAsJobResult()
+        {
+            return Message ?? string.Empty;
+        }
     }
 }

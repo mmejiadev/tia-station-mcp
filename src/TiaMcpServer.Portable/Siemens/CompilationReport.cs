@@ -57,10 +57,24 @@ namespace TiaMcpServer.Siemens
         /// blocks folder and one for the block, none of which says anything. Keeping them would
         /// bury the two lines that actually name the problem.
         /// </remarks>
-        public IReadOnlyList<CompilationMessage> Errors =>
-            Messages
-                .Where(message => message.Severity == CompilationSeverity.Error)
+        public IReadOnlyList<CompilationMessage> Errors => SelectDescribed(CompilationSeverity.Error);
+
+        /// <summary>
+        /// The warnings, filtered the same way as <see cref="Errors"/>: only the entries that say something.
+        /// </summary>
+        /// <remarks>
+        /// Kept apart from <see cref="Errors"/> because a compile loop must not try to fix a warning as if it stopped the
+        /// build. They are still reported: a count with no text, as compiles answered until 2026-12-04, leaves the caller
+        /// unable to tell a harmless warning from one that says the program will not do what it seems to.
+        /// </remarks>
+        public IReadOnlyList<CompilationMessage> Warnings => SelectDescribed(CompilationSeverity.Warning);
+
+        private List<CompilationMessage> SelectDescribed(CompilationSeverity severity)
+        {
+            return Messages
+                .Where(message => message.Severity == severity)
                 .Where(message => !string.IsNullOrWhiteSpace(message.Description))
                 .ToList();
+        }
     }
 }
