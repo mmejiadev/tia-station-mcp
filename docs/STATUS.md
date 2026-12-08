@@ -1,11 +1,99 @@
 ﻿# Project status
 
 > Living document. Update it at the end of every working session.
-> Last updated: **2026-12-04**
+> Last updated: **2026-12-06**
 
 ## ▶ RESUME HERE
 
-### Communications measured end to end, and three MCP faults they showed - 2026-12-04 (roadmap 2.13), branch `work/communications`, not committed
+### `GenerateModbusLink` and `GeneratePutGet` - 2026-12-06 (roadmap 2.13), branch `work/modbus-putget`, reviewed twice, not committed
+
+Two more generators like `GenerateTcpLink`. They are read-only: each returns SCL for WriteScl, from one description, and
+touches neither TIA Portal nor a project. Both are measured end to end in PLCSIM Advanced. 
+- **`GenerateModbusLink`** (name, client, server, registers): MB_CLIENT on the client PLC; MB_SERVER plus a global DB
+  `<name>_Registers` on the server PLC.
+  - Registers are holding registers. 'write' moves 1 to 123 per request and 'read' moves 1 to 125, from 40001 to 49999
+    (V21 help, MB_CLIENT); `ModbusRegisters` checks the range end too.
+  - **The server answers only the client's address** (TCON_IP_v4 passive with RemoteAddress set), not anyone who reaches
+    the port.
+  - REQ is level-triggered while `enable` holds, and DISCONNECT follows it. MB_DATA_PTR is the FB's own static buffer;
+    a write refreshes it only while not BUSY.
+  - `client` and `server` reuse `TcpLinkEndArgument`. Refusals name the role (`server.port 102 is used by the CPU
+    itself...`) through new `TcpLinkEnd.Active/Passive` overloads that take it.
+- **`GeneratePutGet`** (name, connectionId with its base, area): the job block `<name>_Put` or `<name>_Get` for the PLC that runs it,
+  plus the partner's DB as `DATA_BLOCK DB n` with standard access.
+  - In SCL source that syntax fixes the number (measured: DB n created, AutoNumber off), so the pointer
+    `P#DBn.DBX0.0 DINT k` and the block cannot drift apart. WriteScl replaces a block of that number, after its backup.
+  - 1 to 40 DInt per job: 160 bytes, what is guaranteed with an S7-1200 partner.
+  - PUT/GET have no BUSY: `pending` runs from the edge to DONE/NDR or ERROR.
+  - `#req := #enable AND NOT #pending AND NOT #req`: REQ drops for a cycle after every job, so a job that fails in its
+    first cycle still gets another edge.
+  - The tool description says the partner must permit PUT/GET.
+- **Shared code:** `SclBlocks` (header, instance DB, error counting, array type, port text) is now used by all three
+  generators.
+
+**Measured 2026-12-06** in the lab project. The tools' output came over stdio from the built server and was written
+unchanged into PLC_A (192.168.0.11) and PLC_B (.12). Both compiled with 0 errors.
+
+Checks in each receiving PLC ran in the cycle each request completed:
+
+| What | Checked | Wrong | Communication errors |
+|---|---|---|---|
+| Modbus write of 4 registers, port 505 | 2833 | 0 | 0 |
+| Modbus read of 4, port 506 | 3817 | 0 | 0 |
+| Modbus write of 1 register (function 6), port 507, never goes backwards | 2932 | 0 | 0 |
+| PUT of 4 DInt into DB31 | 4573 | 0 | 0 |
+| GET of 4 DInt from DB32 | 5780 | 0 | 0 |
+
+The first download failed again with "Connect to module ... failed"; the full cycle worked the second time.
+
+**Tests:** Governance **1771/1771** (`ModbusRegistersTests`, `ModbusLinkGeneratorTests`, `PutGetGeneratorTests`).
+
+Fourteen rules were taken out again, and a test failed each time:
+
+- the register range end and the per-direction maximum;
+- mode 1 for write;
+- the same address at both ends;
+- the server's passive restricted end;
+- the write buffer guard and the read copy;
+- REQ's cycle at FALSE, and `pending` cleared on ERROR;
+- the partner DB's standard access;
+- the 40-DInt and DB-number limits;
+- the role in refusals.
+
+Server and test projects build with 0 warnings.
+
+**Review (`/code-review high`), 2026-12-06: no correctness bug, five minor findings, all fixed.**
+
+- Refusals named fields the caller never sent (`clientLocalPort`, `registers`). They now use the tool's JSON path:
+  `client.port`, `server.address`, `registers.count`, `area.values`. **This also changes GenerateTcpLink's refusals**,
+  from `activeLocalPort` to `active.port`.
+- `TcpLinkEnd`'s role overloads refuse an empty role with ArgumentException, and the remarks name every factory.
+- Suffixes, instruction names, roles and MB_MODE values are named constants now.
+- `Number` lives once, as `SclBlocks.FormatNumber`.
+- Tests are split one file per class: `ModbusLinkSpecificationTests`, `TcpLinkEndTests`, `PutGetAreaTests` and
+  `PutGetSpecificationTests`.
+
+Governance **1778/1778**. The empty-role check and the JSON field name were each taken out again, and tests failed.
+
+**Second review round, 2026-12-06: one important finding and three minor ones, all fixed.**
+
+- *Important:* GeneratePutGet took the connection ID as a decimal number, but GetPlcConnections and TIA Portal show it in
+  hexadecimal. A caller passing the `100` it sees got `ID := W#16#0064`, which is the STATUS-1 fault measured on
+  2026-12-04.
+  - `connectionId` is now text with its base, `16#0100` or `W#16#0100`, read by the new `PlcConnectionId.ParseWithBase`.
+  - A bare number is refused, and so is a JSON number (the SDK refuses that one without detail). The refused text is not
+    echoed.
+  - Checked over stdio. GenerateTcpLink and GenerateModbusLink keep their integer IDs: those are the caller's own choice
+    for a connection the program sets up, and no tool shows them in hexadecimal.
+- Some examples still used the old field names; they are corrected. The unused constant `StandardPort` is removed.
+  `read`/`write`, `put`/`get` and `DONE`/`NDR` are named constants.
+
+Governance **1799/1799**. Accepting a bare number again made four tests fail.
+
+Lab state left behind: COMM_A and COMM_B running in PLCSIM with these blocks and earlier probes (PortProbe, P00-P13,
+Probe_DB, DB30) in `C:\Users\mamem\tools\comm-lab\CommTcp`, outside the repository.
+
+### Communications measured end to end, and three MCP faults they showed - 2026-12-04 (roadmap 2.13), branch `work/communications`, merged to main
 
 **All three protocols move data between two PLCSIM Advanced controllers** (V21, PLCSIM Advanced V8, `TCPIPSingleAdapter`,
 two CPU 1512C-1 PN V2.9 at 192.168.0.11 and .12, a lab project outside the repository). Each was counted at both ends:
