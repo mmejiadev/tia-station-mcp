@@ -92,6 +92,45 @@ Governance **1799/1799**. Accepting a bare number again made four tests fail.
 
 Lab state left behind: COMM_A and COMM_B running in PLCSIM with these blocks and earlier probes (PortProbe, P00-P13,
 Probe_DB, DB30) in `C:\Users\mamem\tools\comm-lab\CommTcp`, outside the repository.
+### Dependabot's 44 open alerts fixed - 2026-12-06, branch `work/dependency-security`, not committed
+
+All 44 alerts (2 critical, 11 high) were npm packages, in three lockfiles:
+
+- **harness:** cross-spawn and proxy-addr (the critical ones), `@modelcontextprotocol/sdk` 1.32.2, hono, `@hono/node-server`,
+  body-parser, ip-address, fast-uri, qs, zod.
+- **dashboard:** vite 6.4.6, zod, source-map-js.
+- **platform:** zod, and esbuild 0.18 under drizzle-kit.
+
+The C# solution has none: `dotnet list package --vulnerable --include-transitive` is clean on all seven projects.
+
+What changed:
+
+- **harness and dashboard:** `npm audit fix`, every package still inside its existing range. The lower bounds of the two
+  direct dependencies that were vulnerable now name the patched versions: `@modelcontextprotocol/sdk` `^1.32.2` and
+  vite `^6.4.6`. An older lockfile restored by mistake then no longer satisfies the manifest.
+- **platform:** zod by `npm audit fix`.
+  - esbuild could not be fixed that way. drizzle-kit 0.31.11, the latest stable, still depends on the deprecated
+    `@esbuild-kit/esm-loader`, which pins esbuild ~0.18; npm's own fix was to downgrade drizzle-kit to 0.18.
+  - Instead, `package.json` overrides esbuild inside `@esbuild-kit/core-utils` to `^0.25.4`, the range drizzle-kit itself
+    uses, so it dedupes to 0.25.12.
+  - **Why it is safe: drizzle-kit 0.31.11 never loads that package.** Inside drizzle-kit, only its `package.json` names
+    `@esbuild-kit`; `bin.cjs` registers tsx (`ensureTsxRegistered`) and requires its own esbuild. The override removes a
+    dependency that is listed but unused; it was not exercised, because nothing runs it.
+  - Before upgrading drizzle-kit, check again that it does not load `@esbuild-kit/*`: core-utils was written for esbuild
+    ~0.18. Remove the override when drizzle-kit 1.0 is stable.
+- **platform's lockfile root** now says `engines.node >=24.0.0`, as `package.json` already did; the lockfile on main was
+  stale. No new requirement.
+
+Every installed version was checked against the patched version each alert names, not only against `npm audit`.
+
+**Checked:**
+
+| Project | Result |
+|---|---|
+| harness | typecheck and 298/298 tests |
+| dashboard | typecheck, 38/38 tests, `vite build` |
+| platform | typecheck and 87/87 tests against the Postgres of `docker-compose.yml` |
+| drizzle-kit | `check` and `generate` ("No schema changes"); they run through tsx and esbuild 0.25.12, not the overridden package |
 
 ### Communications measured end to end, and three MCP faults they showed - 2026-12-04 (roadmap 2.13), branch `work/communications`, merged to main
 
