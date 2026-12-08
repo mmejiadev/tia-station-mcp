@@ -32,7 +32,7 @@ namespace TiaMcpServer.Communications
 
         /// <summary>Checks a port an end listens on, or the port a partner listens on: 1 to 49151, and not one the CPU keeps.</summary>
         /// <param name="port">The port.</param>
-        /// <param name="what">What the port is, for the message, e.g. <c>passivePort</c>.</param>
+        /// <param name="what">What the port is, for the message, e.g. <c>passive.port</c>.</param>
         /// <returns>The port.</returns>
         /// <exception cref="PortalException">
         /// <see cref="PortalErrorCode.InvalidParams"/> outside 1 to 49151, or on a port the CPU uses for its own services.
@@ -59,7 +59,7 @@ namespace TiaMcpServer.Communications
 
         /// <summary>Checks the local port of the end that establishes the connection: 0 (the CPU chooses), or a port <see cref="RequireListening"/> accepts.</summary>
         /// <param name="port">The port.</param>
-        /// <param name="what">What the port is, for the message, e.g. <c>activeLocalPort</c>.</param>
+        /// <param name="what">What the port is, for the message, e.g. <c>active.port</c>.</param>
         /// <returns>The port.</returns>
         /// <exception cref="PortalException"><see cref="PortalErrorCode.InvalidParams"/> when it is neither 0 nor a port <see cref="RequireListening"/> accepts.</exception>
         public static int RequireActiveLocal(int port, string what)

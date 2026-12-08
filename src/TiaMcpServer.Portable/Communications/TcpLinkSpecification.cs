@@ -37,8 +37,8 @@ namespace TiaMcpServer.Communications
 
         /// <summary>Describes a link.</summary>
         /// <param name="name">The name the blocks are built from, e.g. <c>Line1</c>.</param>
-        /// <param name="active">The sending end, from <see cref="TcpLinkEnd.Active"/>.</param>
-        /// <param name="passive">The receiving end, from <see cref="TcpLinkEnd.Passive"/>.</param>
+        /// <param name="active">The sending end, from <see cref="TcpLinkEnd.Active(string, int, int)"/>.</param>
+        /// <param name="passive">The receiving end, from <see cref="TcpLinkEnd.Passive(string, int, int)"/>.</param>
         /// <param name="values">How many DInt values each message carries, 1 to <see cref="MaximumValues"/>.</param>
         /// <returns>The link.</returns>
         /// <exception cref="PortalException">
