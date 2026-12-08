@@ -87,5 +87,44 @@ namespace TiaMcpServer.Governance.Tests
             Assert.IsTrue(PlcConnectionId.TryParseOpenness(text, out var id), $"'{text}' was not read");
             return id!;
         }
+
+        [TestMethod]
+        [DataRow("16#0100", 256)]
+        [DataRow("W#16#0100", 256)]
+        [DataRow("16#10A", 266)]
+        [DataRow("W#16#0FFF", PlcConnectionId.Maximum)]
+        [DataRow("16#1", 1)]
+        public void ParseWithBase_AnIdWithItsBase_ReadsIt(string text, int expected)
+        {
+            Assert.AreEqual(expected, PlcConnectionId.ParseWithBase(text, "connectionId").Value);
+        }
+
+        /// <remarks>A bare 100 is what TIA Portal shows for 16#0100; read as decimal it gives 16#0064 and STATUS 1 on every job.</remarks>
+        [TestMethod]
+        [DataRow("100")]
+        [DataRow("256")]
+        [DataRow("0x0100")]
+        [DataRow("16#")]
+        [DataRow("16#00100")]
+        [DataRow("w#16#0100")]
+        [DataRow(" 16#0100")]
+        [DataRow("16#0000")]
+        [DataRow("W#16#1000")]
+        [DataRow("")]
+        [DataRow(null)]
+        public void ParseWithBase_WithoutItsBaseOrOutOfRange_IsRefused(string? text)
+        {
+            var exception = Assert.ThrowsException<PortalException>(() => PlcConnectionId.ParseWithBase(text, "connectionId"));
+
+            Assert.AreEqual(PortalErrorCode.InvalidParams, exception.Code);
+        }
+
+        [TestMethod]
+        public void ParseWithBase_ARefusal_DoesNotEchoTheText()
+        {
+            var exception = Assert.ThrowsException<PortalException>(() => PlcConnectionId.ParseWithBase("16#zz forged", "connectionId"));
+
+            Assert.AreEqual(-1, exception.Message.IndexOf("forged", System.StringComparison.Ordinal));
+        }
     }
 }

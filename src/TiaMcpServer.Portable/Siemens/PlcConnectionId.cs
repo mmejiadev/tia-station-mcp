@@ -33,6 +33,8 @@ namespace TiaMcpServer.Siemens
         public const int Maximum = 0x0FFF;
 
         private const int MaximumDigits = 4;
+        private const string BasePrefix = "16#";
+        private const string WordPrefix = "W#16#";
 
         private PlcConnectionId(int value)
         {
@@ -72,9 +74,34 @@ namespace TiaMcpServer.Siemens
             return true;
         }
 
+        /// <summary>Reads an ID a caller copied from TIA Portal or GetPlcConnections, which must carry its base.</summary>
+        /// <remarks>
+        /// A bare number is refused, not read as decimal or as hexadecimal: the digits TIA Portal shows, <c>100</c>, are
+        /// 16#0100, and a caller who passes them as a number gets 16#0064 and a job that fails on every call. Requiring
+        /// the base leaves one reading. The refused text is not echoed.
+        /// </remarks>
+        /// <param name="text"><c>16#0100</c> or <c>W#16#0100</c>: one to four hexadecimal digits after the prefix.</param>
+        /// <param name="what">The field, for the message, e.g. <c>connectionId</c>.</param>
+        /// <returns>The ID.</returns>
+        /// <exception cref="PortalException"><see cref="PortalErrorCode.InvalidParams"/> without a base, or outside W#16#0001 to W#16#0FFF.</exception>
+        public static PlcConnectionId ParseWithBase(string? text, string what)
+        {
+            var digits = StripPrefix(text);
+
+            if (digits == null || !TryParseOpenness(digits, out var id))
+            {
+                throw new PortalException(
+                    PortalErrorCode.InvalidParams,
+                    $"{what} must be written with its base, as GetPlcConnections shows it: 16#0100 or W#16#0100, from 16#0001 to 16#0FFF. "
+                        + "A bare number is refused: TIA Portal's 100 is 16#0100, not 100");
+            }
+
+            return id!;
+        }
+
         /// <summary>Makes an ID from a number a caller chose, for a connection the program itself sets up.</summary>
         /// <param name="value">The ID, from 1 to 4095.</param>
-        /// <param name="what">What the ID is for, for the message, e.g. <c>activeConnectionId</c>.</param>
+        /// <param name="what">What the ID is for, for the message, e.g. <c>active.connectionId</c>.</param>
         /// <returns>The ID.</returns>
         /// <exception cref="PortalException"><see cref="PortalErrorCode.InvalidParams"/> outside W#16#0001 to W#16#0FFF.</exception>
         public static PlcConnectionId Create(int value, string what)
@@ -94,6 +121,21 @@ namespace TiaMcpServer.Siemens
         public override string ToString()
         {
             return $"{Hexadecimal} ({SclLiteral} in SCL)";
+        }
+
+        private static string? StripPrefix(string? text)
+        {
+            if (text == null)
+            {
+                return null;
+            }
+
+            if (text.StartsWith(WordPrefix, System.StringComparison.Ordinal))
+            {
+                return text.Substring(WordPrefix.Length);
+            }
+
+            return text.StartsWith(BasePrefix, System.StringComparison.Ordinal) ? text.Substring(BasePrefix.Length) : null;
         }
 
         // The digits are checked here rather than left to the flags given to int.Parse, so what an ID may hold is stated
